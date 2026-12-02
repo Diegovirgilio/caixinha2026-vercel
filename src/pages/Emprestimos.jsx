@@ -6,7 +6,7 @@ import {
 } from 'lucide-react';
 import { useAppStore, useAuthStore } from '../store/useStore';
 import { supabase } from '../services/supabase';
-import { formatCurrency, formatDate } from '../utils/formatters';
+import { formatCurrency, formatDate, adicionarUmMes } from '../utils/formatters';
 
 const Emprestimos = () => {
   const { cotista } = useAuthStore();
@@ -291,11 +291,8 @@ const Emprestimos = () => {
       // Calcular novo vencimento - vencimento atual + 1 mês (null-safe)
       let novoVencimentoStr = pagamentoEmprestimo.data_vencimento || null;
       if (novoStatus === 'ativo' && pagamentoEmprestimo.data_vencimento) {
-        const vencimentoAtual = new Date(pagamentoEmprestimo.data_vencimento);
-        if (!isNaN(vencimentoAtual.getTime())) {
-          const novoVencimento = new Date(vencimentoAtual.getFullYear(), vencimentoAtual.getMonth() + 1, vencimentoAtual.getDate());
-          novoVencimentoStr = novoVencimento.toISOString().split('T')[0];
-        }
+        const proximoVencimento = adicionarUmMes(pagamentoEmprestimo.data_vencimento);
+        if (proximoVencimento) novoVencimentoStr = proximoVencimento;
       }
       
       // Atualizar empréstimo (sem valor_pago - coluna não existe)
@@ -338,9 +335,7 @@ const Emprestimos = () => {
         updates.principal_restante = emprestimo.valor_emprestimo;
         updates.data_quitacao = null;
         // Definir vencimento para próximo mês
-        const novoVencimento = new Date();
-        novoVencimento.setMonth(novoVencimento.getMonth() + 1);
-        updates.data_vencimento = novoVencimento.toISOString().split('T')[0];
+        updates.data_vencimento = adicionarUmMes();
       } else if (novoStatus === 'pago') {
         updates.principal_restante = 0;
         updates.data_quitacao = new Date().toISOString();
@@ -484,13 +479,8 @@ const Emprestimos = () => {
 
     setLoading(true);
     try {
-      // Calcular vencimento: mesmo dia do mês seguinte
-      // Usa string manual para evitar conversão UTC que causa 1 dia a menos
-      const hoje = new Date();
-      const ano = hoje.getFullYear();
-      const mes = String(hoje.getMonth() + 2).padStart(2, '0'); // +1 mês
-      const dia = String(hoje.getDate()).padStart(2, '0');
-      const vencimento = `${ano}-${mes}-${dia}`;
+      // Vencimento: mesmo dia do mês seguinte (dia inexistente -> último dia do mês)
+      const vencimento = adicionarUmMes();
 
       const { error: updateError } = await supabase
         .from('emprestimos')

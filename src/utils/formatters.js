@@ -1,5 +1,29 @@
 // ==================== FORMATADORES ====================
 
+// Soma 1 mês a uma data e devolve 'YYYY-MM-DD' (formato aceito pela coluna date do Postgres).
+// - Dezembro vira janeiro do ano seguinte (usa Date, nunca soma mês em string).
+// - Se o dia não existir no mês seguinte (29/30/31), usa o último dia desse mês (31/01 -> 28/02).
+// - Usa componentes locais, sem toISOString, para não perder/ganhar 1 dia por fuso (UTC).
+// Aceita Date, 'YYYY-MM-DD' ou string ISO. Sem argumento, usa hoje. Retorna null se a data for inválida.
+export const adicionarUmMes = (data = new Date()) => {
+  const base = typeof data === 'string'
+    ? new Date(/^\d{4}-\d{2}-\d{2}$/.test(data) ? data + 'T00:00:00' : data)
+    : new Date(data);
+  if (isNaN(base.getTime())) return null;
+
+  const ultimoDiaProximoMes = new Date(base.getFullYear(), base.getMonth() + 2, 0).getDate();
+  const proximo = new Date(
+    base.getFullYear(),
+    base.getMonth() + 1,
+    Math.min(base.getDate(), ultimoDiaProximoMes)
+  );
+
+  const y = proximo.getFullYear();
+  const m = String(proximo.getMonth() + 1).padStart(2, '0');
+  const d = String(proximo.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+};
+
 // Formatar valor em Reais
 export const formatCurrency = (value) => {
   if (value === null || value === undefined) return 'R$ 0,00';
