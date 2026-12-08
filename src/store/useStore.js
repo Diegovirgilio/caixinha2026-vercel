@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { supabase } from '../services/supabase';
 import { CONFIG } from '../utils/constants';
+import { adicionarUmMes } from '../utils/formatters';
 
 // =====================================================
 // AUTH STORE — autenticação e sessão do usuário
@@ -336,19 +337,9 @@ export const useAppStore = create((set, get) => ({
             // Se data_vencimento for null, usa hoje + 1 mês como base
             let novoVencimento = emprestimo.data_vencimento || null;
             if (novoStatus === 'ativo') {
-              // Adiciona T00:00:00 para evitar conversão UTC que causa 1 dia a menos
-              const baseStr = emprestimo.data_vencimento
-                ? (emprestimo.data_vencimento.includes('T') ? emprestimo.data_vencimento : emprestimo.data_vencimento + 'T00:00:00')
-                : new Date().toISOString();
-              const base = new Date(baseStr);
-              if (!isNaN(base.getTime())) {
-                // Avança 1 mês corretamente usando Date (trata dezembro → janeiro)
-                const proximo = new Date(base.getFullYear(), base.getMonth() + 1, base.getDate());
-                const y = proximo.getFullYear();
-                const m = String(proximo.getMonth() + 1).padStart(2, '0');
-                const d = String(proximo.getDate()).padStart(2, '0');
-                novoVencimento = `${y}-${m}-${d}`;
-              }
+              // Sem data_vencimento, a base é hoje (adicionarUmMes sem argumento)
+              const proximoVencimento = adicionarUmMes(emprestimo.data_vencimento || undefined);
+              if (proximoVencimento) novoVencimento = proximoVencimento;
             }
 
             // Status do comprovante reflete o tipo para facilitar histórico
@@ -483,11 +474,8 @@ export const useAppStore = create((set, get) => ({
 
   aprovarEmprestimo: async (id, aprovadorId) => {
     try {
-      // Vencimento: mesmo dia do mês seguinte — string manual evita bug de timezone UTC
-      const hoje = new Date();
-      // Avança 1 mês corretamente (getMonth() + 2 estaria errado para dezembro)
-      const proximo = new Date(hoje.getFullYear(), hoje.getMonth() + 1, hoje.getDate());
-      const vencimento = `${proximo.getFullYear()}-${String(proximo.getMonth() + 1).padStart(2, '0')}-${String(proximo.getDate()).padStart(2, '0')}`;
+      // Vencimento: mesmo dia do mês seguinte (dia inexistente -> último dia do mês)
+      const vencimento = adicionarUmMes();
       const { error } = await supabase.from('emprestimos').update({
         status: 'ativo', aprovado_por: aprovadorId,
         data_aprovacao: new Date().toISOString(),
